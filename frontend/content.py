@@ -104,6 +104,7 @@ LOGIN_COPY = {
 SHIFT_CUTOFF_HOUR = 14          # Hour (24h) separating Morning Shift (<14) from Evening Shift (>=14)
 SURGE_THRESHOLD_PCT = 10.0      # % above 7-day morning average to trigger Morning Surge alert
 OVERDUE_DAYS_THRESHOLD = 20     # Days without payment to flag an Overdue Account
+DISABLE_MOTION = False          # Set True (or pass ?motion=off) to disable animations for testing
 
 DASHBOARD_COPY = {
     "title": "Dashboard",

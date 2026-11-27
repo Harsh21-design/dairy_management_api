@@ -13,8 +13,8 @@ FRONTEND_DIR = os.path.dirname(os.path.abspath(__file__))
 if FRONTEND_DIR not in sys.path:
     sys.path.insert(0, FRONTEND_DIR)
 
-from styles import get_theme_css, render_mini_sparkline, render_page_header, render_empty_state
-from content import DASHBOARD_COPY
+from styles import get_theme_css, render_mini_sparkline, render_page_header
+from content import DASHBOARD_COPY, DISABLE_MOTION
 from components.navbar import render_navbar
 from components.hero import render_hero
 from components.stats_strip import render_stats_strip
@@ -29,6 +29,16 @@ from components.product_donut import render_product_donut
 from components.shift_schedule import render_shift_schedule
 from components.smart_insights import render_smart_insights
 from components.recent_activity import render_recent_activity
+from components.data_table import render_data_table
+from components.tabs import render_tabs
+from components.states import render_empty_state, render_error_card, render_skeleton
+from components.formatters import (
+    MILK_ENTRY_COLUMNS,
+    CUSTOMER_COLUMNS,
+    PRODUCT_COLUMNS,
+    PAYMENT_COLUMNS,
+    format_inr,
+)
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:5000")
 
@@ -71,10 +81,16 @@ else:
 
 is_landing_home = (not st.session_state["authenticated"]) and (st.session_state["landing_view"] == "home")
 is_login_page   = (not st.session_state["authenticated"]) and (st.session_state["landing_view"] == "login")
+motion_off      = DISABLE_MOTION or (st.query_params.get("motion") == "off")
 
-# Apply active theme CSS design tokens
+# Apply active theme CSS design tokens & motion system
 st.markdown(
-    get_theme_css(st.session_state["theme"], is_landing_home=is_landing_home, is_login_page=is_login_page),
+    get_theme_css(
+        st.session_state["theme"],
+        is_landing_home=is_landing_home,
+        is_login_page=is_login_page,
+        disable_motion=motion_off,
+    ),
     unsafe_allow_html=True,
 )
 
@@ -324,38 +340,45 @@ if selected_menu == "Dashboard":
 # VIEW 2: MILK ENTRIES
 # ====================================================
 elif selected_menu == "Milk Entries":
-
+    st.markdown('<div class="page-enter">', unsafe_allow_html=True)
     st.markdown(render_page_header(
         "Milk Entries",
         "Record and review morning & evening milk deliveries per customer."
     ), unsafe_allow_html=True)
 
-    cust_data = api_get("/customers")
-    prod_data = api_get("/products")
-    cust_map  = {c["name"]: c["id"] for c in cust_data.get("customers", [])} if cust_data else {}
-    prod_map  = {p["name"]: p["id"] for p in prod_data.get("products", [])} if prod_data else {}
+    token = st.session_state.get("access_token", "")
+    cust_data, cust_err = fetch_endpoint_cached(API_BASE_URL, "/customers", token)
+    prod_data, prod_err = fetch_endpoint_cached(API_BASE_URL, "/products", token)
+    cust_map = {c["name"]: c["id"] for c in cust_data.get("customers", [])} if cust_data else {}
+    prod_map = {p["name"]: p["id"] for p in prod_data.get("products", [])} if prod_data else {}
 
-    tab1, tab2 = st.tabs(["All Entries", "New Entry"])
+    active_tab = render_tabs(["All Entries", "New Entry"], key_prefix="milk")
 
-    with tab1:
-        entries = api_get("/milk-entries")
-        if entries and entries.get("milk_entries"):
-            df = pd.DataFrame(entries["milk_entries"])
-            st.dataframe(clean_df(df, MILK_COL_RENAME), use_container_width=True, hide_index=True)
+    if active_tab == 0:
+        entries, entries_err = fetch_endpoint_cached(API_BASE_URL, "/milk-entries", token)
+        if entries_err:
+            if render_error_card(f"Failed to load milk entries ({entries_err}).", retry_key="retry_milk"):
+                st.cache_data.clear()
+                st.rerun()
         else:
-            st.markdown(render_empty_state(
-                "M", "No milk entries recorded yet",
-                "Switch to the 'New Entry' tab to log your first shift delivery."
-            ), unsafe_allow_html=True)
-
-    with tab2:
+            rows = entries.get("milk_entries", []) if entries else []
+            render_data_table(
+                columns=MILK_ENTRY_COLUMNS,
+                rows=rows,
+                table_id="milk_entries",
+                default_sort=("created_at", "desc"),
+                empty_text="No entries logged yet.",
+                empty_hint="Switch to the 'New Entry' tab to log your first shift delivery.",
+                caption="Milk supply entries",
+            )
+    else:
         st.markdown("""
         <div class="form-section-title">Log Shift Delivery</div>
         <div class="form-section-desc">Select a customer, product, date, and enter quantities for morning and evening shifts.</div>
         """, unsafe_allow_html=True)
 
         if not cust_map or not prod_map:
-            st.warning("You need at least 1 customer and 1 product before logging milk entries.")
+            render_empty_state("M", "Setup Required", "Add at least 1 customer and 1 product before logging milk entries.")
         else:
             with st.form("add_milk_entry_form"):
                 c1, c2 = st.columns(2)
@@ -375,49 +398,56 @@ elif selected_menu == "Milk Entries":
                             "product_id":  prod_map[selected_prod],
                             "entry_date":  entry_date.strftime("%Y-%m-%d"),
                             "morning_qty": m_qty,
-                            "evening_qty": e_qty
+                            "evening_qty": e_qty,
                         }
                         res = api_post("/milk-entries", payload)
                         if res and res.status_code == 201:
+                            st.cache_data.clear()
                             st.success("Entry saved successfully!")
                             st.rerun()
                         else:
-                            st.error(f"Failed: {res.json().get('message') if res else 'API error'}")
+                            render_error_card(f"Failed: {res.json().get('message') if res else 'API error'}", retry_key="retry_post_milk")
+    st.markdown('</div>', unsafe_allow_html=True)
 
 
 # ====================================================
 # VIEW 3: CUSTOMERS
 # ====================================================
 elif selected_menu == "Customers":
-
+    st.markdown('<div class="page-enter">', unsafe_allow_html=True)
     st.markdown(render_page_header(
         "Customers",
         "Manage customer accounts, delivery addresses, and opening balance passbooks."
     ), unsafe_allow_html=True)
 
-    tab1, tab2 = st.tabs(["Directory", "Add Customer"])
+    token = st.session_state.get("access_token", "")
+    active_tab = render_tabs(["Directory", "Add Customer"], key_prefix="customers")
 
-    with tab1:
-        data = api_get("/customers")
-        if data and data.get("customers"):
-            custs = data["customers"]
-            search = st.text_input("Search by name or phone", placeholder="Type to filter...")
-            if search:
-                custs = [c for c in custs if
-                         search.lower() in str(c.get("name", "")).lower() or
-                         search in str(c.get("mobile", ""))]
-            if custs:
-                st.dataframe(clean_df(pd.DataFrame(custs), CUSTOMER_COL_RENAME),
-                             use_container_width=True, hide_index=True)
-            else:
-                st.warning("No customers match your search.")
+    if active_tab == 0:
+        data, err = fetch_endpoint_cached(API_BASE_URL, "/customers", token)
+        if err:
+            if render_error_card(f"Failed to load customers ({err}).", retry_key="retry_cust"):
+                st.cache_data.clear()
+                st.rerun()
         else:
-            st.markdown(render_empty_state(
-                "P", "No customers yet",
-                "Switch to 'Add Customer' tab to register your first customer account."
-            ), unsafe_allow_html=True)
-
-    with tab2:
+            custs = data.get("customers", []) if data else []
+            if custs:
+                search = st.text_input("Search by name or phone", placeholder="Type to filter...")
+                if search:
+                    custs = [
+                        c for c in custs
+                        if search.lower() in str(c.get("name", "")).lower() or search in str(c.get("mobile", ""))
+                    ]
+            render_data_table(
+                columns=CUSTOMER_COLUMNS,
+                rows=custs,
+                table_id="customers",
+                default_sort=("id", "asc"),
+                empty_text="No customers found.",
+                empty_hint="Switch to 'Add Customer' to register a customer account.",
+                caption="Customer directory",
+            )
+    else:
         st.markdown("""
         <div class="form-section-title">Register New Customer</div>
         <div class="form-section-desc">Add a customer's name, contact, and optional opening balance for pre-existing dues.</div>
@@ -440,36 +470,45 @@ elif selected_menu == "Customers":
                         "address": address.strip(), "opening_balance": balance
                     })
                     if res and res.status_code == 201:
+                        st.cache_data.clear()
                         st.success(f"Customer '{name}' added successfully!")
                         st.rerun()
                     else:
-                        st.error("Failed to add customer. Please try again.")
+                        render_error_card("Failed to add customer. Please try again.", retry_key="retry_post_cust")
+    st.markdown('</div>', unsafe_allow_html=True)
 
 
 # ====================================================
 # VIEW 4: PRODUCTS
 # ====================================================
 elif selected_menu == "Products":
-
+    st.markdown('<div class="page-enter">', unsafe_allow_html=True)
     st.markdown(render_page_header(
         "Product Catalog",
         "Define dairy products, units of measure, and per-unit selling rates."
     ), unsafe_allow_html=True)
 
-    tab1, tab2 = st.tabs(["All Products", "Add Product"])
+    token = st.session_state.get("access_token", "")
+    active_tab = render_tabs(["All Products", "Add Product"], key_prefix="products")
 
-    with tab1:
-        data = api_get("/products")
-        if data and data.get("products"):
-            st.dataframe(clean_df(pd.DataFrame(data["products"]), PRODUCT_COL_RENAME),
-                         use_container_width=True, hide_index=True)
+    if active_tab == 0:
+        data, err = fetch_endpoint_cached(API_BASE_URL, "/products", token)
+        if err:
+            if render_error_card(f"Failed to load products ({err}).", retry_key="retry_prod"):
+                st.cache_data.clear()
+                st.rerun()
         else:
-            st.markdown(render_empty_state(
-                "P", "No products in catalog",
-                "Switch to 'Add Product' to create your first product like Cow Milk or Buffalo Milk."
-            ), unsafe_allow_html=True)
-
-    with tab2:
+            rows = data.get("products", []) if data else []
+            render_data_table(
+                columns=PRODUCT_COLUMNS,
+                rows=rows,
+                table_id="products",
+                default_sort=("id", "asc"),
+                empty_text="No products in catalog.",
+                empty_hint="Switch to 'Add Product' to create your first dairy product.",
+                caption="Product catalog",
+            )
+    else:
         st.markdown("""
         <div class="form-section-title">Add New Product</div>
         <div class="form-section-desc">Create a product entry with its unit and rate. This will be used when logging milk deliveries.</div>
@@ -487,48 +526,57 @@ elif selected_menu == "Products":
                 else:
                     res = api_post("/products", {"name": name.strip(), "unit": unit, "rate": rate})
                     if res and res.status_code == 201:
+                        st.cache_data.clear()
                         st.success(f"Product '{name}' saved!")
                         st.rerun()
                     else:
-                        st.error("Could not save product. Please try again.")
+                        render_error_card("Could not save product. Please try again.", retry_key="retry_post_prod")
+    st.markdown('</div>', unsafe_allow_html=True)
 
 
 # ====================================================
 # VIEW 5: PAYMENTS
 # ====================================================
 elif selected_menu == "Payments":
-
+    st.markdown('<div class="page-enter">', unsafe_allow_html=True)
     st.markdown(render_page_header(
         "Payments",
         "Record customer payments — cash or UPI. Balance updates automatically."
     ), unsafe_allow_html=True)
 
-    cust_data = api_get("/customers")
-    prod_data = api_get("/products")
-    cust_map  = {c["name"]: c["id"] for c in cust_data.get("customers", [])} if cust_data else {}
-    prod_map  = {p["name"]: p["id"] for p in prod_data.get("products", [])} if prod_data else {}
+    token = st.session_state.get("access_token", "")
+    cust_data, _ = fetch_endpoint_cached(API_BASE_URL, "/customers", token)
+    prod_data, _ = fetch_endpoint_cached(API_BASE_URL, "/products", token)
+    cust_map = {c["name"]: c["id"] for c in cust_data.get("customers", [])} if cust_data else {}
+    prod_map = {p["name"]: p["id"] for p in prod_data.get("products", [])} if prod_data else {}
 
-    tab1, tab2 = st.tabs(["Payment History", "Record Payment"])
+    active_tab = render_tabs(["Payment History", "Record Payment"], key_prefix="payments")
 
-    with tab1:
-        payments = api_get("/payments")
-        if payments and payments.get("payment_entries"):
-            st.dataframe(clean_df(pd.DataFrame(payments["payment_entries"]), PAYMENT_COL_RENAME),
-                         use_container_width=True, hide_index=True)
+    if active_tab == 0:
+        payments, err = fetch_endpoint_cached(API_BASE_URL, "/payments", token)
+        if err:
+            if render_error_card(f"Failed to load payments ({err}).", retry_key="retry_pay"):
+                st.cache_data.clear()
+                st.rerun()
         else:
-            st.markdown(render_empty_state(
-                "R", "No payments recorded",
-                "Switch to 'Record Payment' to log a customer's first payment."
-            ), unsafe_allow_html=True)
-
-    with tab2:
+            rows = payments.get("payment_entries", []) if payments else []
+            render_data_table(
+                columns=PAYMENT_COLUMNS,
+                rows=rows,
+                table_id="payments",
+                default_sort=("created_at", "desc"),
+                empty_text="No payments recorded.",
+                empty_hint="Switch to 'Record Payment' to log a customer's payment.",
+                caption="Payment history",
+            )
+    else:
         st.markdown("""
         <div class="form-section-title">Record a Payment</div>
         <div class="form-section-desc">Select the customer, enter the amount received, and confirm. The customer's balance will adjust immediately.</div>
         """, unsafe_allow_html=True)
 
         if not cust_map or not prod_map:
-            st.warning("Add customers and products first before recording payments.")
+            render_empty_state("R", "Setup Required", "Add customers and products first before recording payments.")
         else:
             with st.form("add_payment_form"):
                 c1, c2 = st.columns(2)
@@ -549,36 +597,39 @@ elif selected_menu == "Payments":
                         }
                         res = api_post("/payments", payload)
                         if res and res.status_code == 201:
+                            st.cache_data.clear()
                             st.success("Payment recorded successfully!")
                             st.rerun()
                         else:
-                            err = res.json().get("message") if res else "API Error"
-                            st.error(f"Failed: {err}")
+                            err_msg = res.json().get("message") if res else "API Error"
+                            render_error_card(f"Failed: {err_msg}", retry_key="retry_post_pay")
+    st.markdown('</div>', unsafe_allow_html=True)
 
 
 # ====================================================
 # VIEW 6: BILLING & INVOICES
 # ====================================================
 elif selected_menu == "Billing":
-
+    st.markdown('<div class="page-enter">', unsafe_allow_html=True)
     st.markdown(render_page_header(
         "Billing & Invoices",
         "Generate monthly customer bills and view detailed ledger statements."
     ), unsafe_allow_html=True)
 
-    cust_data = api_get("/customers")
-    cust_map  = {c["name"]: c["id"] for c in cust_data.get("customers", [])} if cust_data else {}
+    token = st.session_state.get("access_token", "")
+    cust_data, _ = fetch_endpoint_cached(API_BASE_URL, "/customers", token)
+    cust_map = {c["name"]: c["id"] for c in cust_data.get("customers", [])} if cust_data else {}
 
-    tab1, tab2 = st.tabs(["Generate Bill", "View Invoice"])
+    active_tab = render_tabs(["Generate Bill", "View Invoice"], key_prefix="billing")
 
-    with tab1:
+    if active_tab == 0:
         st.markdown("""
         <div class="form-section-title">Generate Monthly Bill</div>
         <div class="form-section-desc">Select a customer and billing period. The system will aggregate all deliveries and payments for that month.</div>
         """, unsafe_allow_html=True)
 
         if not cust_map:
-            st.warning("No customers found. Add customers first.")
+            render_empty_state("I", "No Customers Found", "Add customers first before generating bills.")
         else:
             with st.form("gen_bill_form"):
                 c1, c2, c3 = st.columns(3)
@@ -593,12 +644,12 @@ elif selected_menu == "Billing":
                         "bill_month": month, "bill_year": year
                     })
                     if res and res.status_code == 201:
+                        st.cache_data.clear()
                         st.success(f"Bill generated for {calendar.month_name[month]} {year}!")
                         st.rerun()
                     else:
-                        st.error(f"{res.json().get('message') if res else 'Failed to generate bill.'}")
-
-    with tab2:
+                        render_error_card(f"{res.json().get('message') if res else 'Failed to generate bill.'}", retry_key="retry_gen_bill")
+    else:
         st.markdown("""
         <div class="form-section-title">Customer Invoice Report</div>
         <div class="form-section-desc">Select a customer and period to view their detailed statement with all deliveries and payments.</div>
@@ -620,29 +671,39 @@ elif selected_menu == "Billing":
                 if report and "summary" in report:
                     summary = report["summary"]
                     m1, m2, m3, m4 = st.columns(4)
-                    m1.metric("Previous Due",        f"₹{summary['previous_due']}")
-                    m2.metric("Current Milk Charges", f"₹{summary['total_amount']}")
-                    m3.metric("Total Payments",       f"₹{summary['total_payment']}")
-                    m4.metric("Net Amount Due",       f"₹{summary['current_due']}")
+                    m1.metric("Previous Due",         format_inr(summary["previous_due"]))
+                    m2.metric("Current Milk Charges", format_inr(summary["total_amount"]))
+                    m3.metric("Total Payments",       format_inr(summary["total_payment"]))
+                    m4.metric("Net Amount Due",       format_inr(summary["current_due"]))
 
                     st.divider()
 
-                    if report.get("milk_entries"):
-                        st.markdown("<div style='font-weight:700; font-size:1rem; margin-bottom:10px;'>Milk Deliveries</div>",
-                                    unsafe_allow_html=True)
-                        df_m = clean_df(pd.DataFrame(report["milk_entries"]), MILK_COL_RENAME)
-                        st.dataframe(df_m, use_container_width=True, hide_index=True)
-                    else:
-                        st.markdown(render_empty_state("M", "No deliveries this period", ""), unsafe_allow_html=True)
+                    st.markdown("<div style='font-weight:700; font-size:1rem; margin-bottom:10px;'>Milk Deliveries</div>",
+                                unsafe_allow_html=True)
+                    render_data_table(
+                        columns=MILK_ENTRY_COLUMNS,
+                        rows=report.get("milk_entries", []),
+                        table_id="invoice_milk",
+                        default_sort=("created_at", "desc"),
+                        empty_text="No deliveries this period.",
+                        caption="Invoice milk deliveries",
+                    )
 
-                    if report.get("payments"):
-                        st.markdown("<div style='font-weight:700; font-size:1rem; margin:16px 0 10px 0;'>Payments Received</div>",
-                                    unsafe_allow_html=True)
-                        df_p = clean_df(pd.DataFrame(report["payments"]), PAYMENT_COL_RENAME)
-                        st.dataframe(df_p, use_container_width=True, hide_index=True)
-                    else:
-                        st.markdown(render_empty_state("R", "No payments this period", ""), unsafe_allow_html=True)
+                    st.markdown("<div style='font-weight:700; font-size:1rem; margin:20px 0 10px 0;'>Payments Received</div>",
+                                unsafe_allow_html=True)
+                    render_data_table(
+                        columns=PAYMENT_COLUMNS,
+                        rows=report.get("payments", []),
+                        table_id="invoice_payments",
+                        default_sort=("created_at", "desc"),
+                        empty_text="No payments this period.",
+                        caption="Invoice payments received",
+                    )
                 else:
-                    st.error(report.get("message") if report else "Could not fetch report. Try generating the bill first.")
+                    render_error_card(
+                        report.get("message") if report else "Could not fetch report. Try generating the bill first.",
+                        retry_key="retry_fetch_bill",
+                    )
         else:
-            st.warning("No customers found. Add customers first.")
+            render_empty_state("I", "No Customers Found", "Add customers first.")
+    st.markdown('</div>', unsafe_allow_html=True)

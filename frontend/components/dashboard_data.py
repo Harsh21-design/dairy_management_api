@@ -6,31 +6,12 @@ import datetime
 import requests
 import streamlit as st
 from content import SHIFT_CUTOFF_HOUR, SURGE_THRESHOLD_PCT, OVERDUE_DAYS_THRESHOLD
-
-
-def format_inr(amount: float) -> str:
-    """Format a numeric amount with Indian (en-IN) comma grouping, e.g. ₹1,62,450."""
-    val = round(float(amount or 0))
-    neg = val < 0
-    s = str(abs(val))
-    if len(s) > 3:
-        last3 = s[-3:]
-        rest = s[:-3]
-        groups = []
-        while len(rest) > 2:
-            groups.insert(0, rest[-2:])
-            rest = rest[:-2]
-        if rest:
-            groups.insert(0, rest)
-        formatted = ",".join(groups) + "," + last3
-    else:
-        formatted = s
-    return f"{'-' if neg else ''}₹{formatted}"
+from .formatters import format_inr, parse_date as _parse_date, parse_datetime as _parse_datetime
 
 
 @st.cache_data(ttl=60, show_spinner=False)
 def fetch_endpoint_cached(api_base_url: str, endpoint: str, token: str):
-    """Fetch JSON from Flask API with 60-second cache. Returns (data, error_msg)."""
+    """Fetch JSON from Flask API with 60-second cache (stale-while-revalidate style). Returns (data, error_msg)."""
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
         res = requests.get(f"{api_base_url}{endpoint}", headers=headers, timeout=6)
@@ -39,28 +20,6 @@ def fetch_endpoint_cached(api_base_url: str, endpoint: str, token: str):
         return None, f"HTTP {res.status_code}"
     except Exception:
         return None, "Could not reach server"
-
-
-def _parse_date(date_str: str):
-    if not date_str:
-        return None
-    for fmt in ("%Y-%m-%d", "%Y-%m-%d %I:%M:%S %p", "%Y-%m-%d %H:%M:%S"):
-        try:
-            return datetime.datetime.strptime(str(date_str).strip(), fmt).date()
-        except ValueError:
-            continue
-    return None
-
-
-def _parse_datetime(dt_str: str):
-    if not dt_str:
-        return None
-    for fmt in ("%Y-%m-%d %I:%M:%S %p", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
-        try:
-            return datetime.datetime.strptime(str(dt_str).strip(), fmt)
-        except ValueError:
-            continue
-    return None
 
 
 def compute_dashboard_metrics(customers: list, products: list, milk_entries: list, payments: list) -> dict:

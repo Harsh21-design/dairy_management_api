@@ -135,7 +135,22 @@ uv run streamlit run frontend/app.py
 - **Shift Cutoff Hour & Insight Thresholds:** Edit `SHIFT_CUTOFF_HOUR` (`14`), `SURGE_THRESHOLD_PCT` (`10.0`), and `OVERDUE_DAYS_THRESHOLD` (`20`) in `frontend/content.py`.
 - **Copy & Text:** Edit `frontend/content.py` (`HERO_COPY`, `STATS_ITEMS`, `FEATURES_HEADER`, `FEATURES_LIST`, `FOOTER_COPY`, `LOGIN_COPY`, `DASHBOARD_COPY`).
 - **Shared Theme & Navbar:** `Navbar` (`frontend/components/navbar.py`) and `ThemeToggle` (`frontend/components/theme_toggle.py`) are shared across Home (`/`), Admin Login (`?page=admin/login`), and Admin Dashboard, persisting the theme choice in `localStorage` (`my-dairy-theme`) and defaulting to `prefers-color-scheme: dark` on first visit.
-- **Modular Components:** Located in `frontend/components/` (`navbar.py`, `theme_toggle.py`, `hero.py`, `stats_strip.py`, `feature_card.py`, `feature_grid.py`, `footer.py`, `login_page.py`, `login_card.py`, `brand_panel.py`, `login_form.py`, `password_input.py`, `dashboard_data.py`, `dashboard_header.py`, `kpi_cards.py`, `product_donut.py`, `shift_schedule.py`, `smart_insights.py`, `recent_activity.py`).
+- **Modular Components:** Located in `frontend/components/` (`navbar.py`, `theme_toggle.py`, `hero.py`, `stats_strip.py`, `feature_card.py`, `feature_grid.py`, `footer.py`, `login_page.py`, `login_card.py`, `brand_panel.py`, `login_form.py`, `password_input.py`, `dashboard_data.py`, `dashboard_header.py`, `kpi_cards.py`, `product_donut.py`, `shift_schedule.py`, `smart_insights.py`, `recent_activity.py`, `data_table.py`, `tabs.py`, `states.py`, `formatters.py`).
+
+### Standardized UI System, Tokens & Column Dictionary
+- **Color & Motion Tokens (`frontend/styles.py`):**
+  - Colors: `--color-bg`, `--color-surface`, `--color-text-primary`, `--color-text-muted`, `--color-primary` (`#6BC42B`), `--color-table-header-bg`, `--color-table-header-text` (light `#334155` on `#F1F5F2`; dark `#B6C7BA` on `#162A1D`, both >8:1 WCAG AA), `--color-zebra-tint`, `--color-row-hover`.
+  - Motion: `--dur-fast` (`150ms`), `--dur-normal` (`250ms`), `--dur-slow` (`300ms`), `--dur-chart` (`400ms`), `--ease-enter` (`cubic-bezier(0.2, 0.8, 0.2, 1)`), `--ease-exit` (`cubic-bezier(0.4, 0, 1, 1)`). Only `transform` and `opacity` are animated; `@media (prefers-reduced-motion: reduce)` disables staggers, slides, count-up, and scale.
+- **Turning Off Motion for Testing:** Set `DISABLE_MOTION = True` in `frontend/content.py` or append `?motion=off` to the URL.
+- **Shared Components:**
+  - `DataTable` (`frontend/components/data_table.py`): props `columns` (`key`, `label`, `align`, `format`, `sortable`), `rows`, `table_id`, `row_key`, `default_sort`, `empty_text`, `empty_hint`, `loading`, `caption`, `max_rows`.
+  - `Tabs` (`frontend/components/tabs.py`): `render_tabs(tabs, key_prefix)` with 44px touch height and 2px animated green indicator.
+  - `EmptyState`, `ErrorCard`, `Skeleton` (`frontend/components/states.py`): shared across all pages.
+- **Column Naming Dictionary (`frontend/components/formatters.py`):**
+  - `Logged At` (everywhere; replaces `Recorded At` / `Logged at`).
+  - `Amount (₹)` for payments and customer balances; `Total (₹)` for milk entry totals.
+  - Dates: `27 Nov 2026` (`format_date_short`). Date-time: `27 Nov 2026, 07:03 PM` (`format_datetime_short`).
+  - Money: Indian `en-IN` grouping (`₹1,62,450` via `format_inr`). Liters: 1 decimal (`format_liters`).
 
 ---
 

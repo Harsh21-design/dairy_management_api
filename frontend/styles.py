@@ -5,7 +5,7 @@ Edit the token values in :root (light) and .theme-dark (dark) below to customize
 """
 
 
-def get_theme_css(theme: str = "dark", is_landing_home: bool = False, is_login_page: bool = False) -> str:
+def get_theme_css(theme: str = "dark", is_landing_home: bool = False, is_login_page: bool = False, disable_motion: bool = False) -> str:
     is_dark = (theme == "dark")
     is_public_canvas = is_landing_home or is_login_page
 
@@ -46,6 +46,12 @@ def get_theme_css(theme: str = "dark", is_landing_home: bool = False, is_login_p
         --color-nav-bg:           rgba(8, 16, 11, 0.90);
         --color-sidebar-bg:       linear-gradient(180deg, #060D08 0%, #0A160E 100%);
         --color-input-bg:         #15251B;
+        --color-table-header-bg:  #162A1D;
+        --color-table-header-text:#B6C7BA;
+        --color-zebra-tint:       rgba(107, 196, 43, 0.03);
+        --color-row-hover:        rgba(107, 196, 43, 0.08);
+        --color-skeleton-base:    #132218;
+        --color-skeleton-shine:   rgba(107, 196, 43, 0.08);
         --shadow-card:            0 10px 32px rgba(0, 0, 0, 0.50), 0 0 28px rgba(107, 196, 43, 0.08);
         --shadow-card-hover:      0 14px 36px rgba(0, 0, 0, 0.55), 0 0 32px rgba(107, 196, 43, 0.16);
         --shadow-btn-primary:     0 4px 16px rgba(107, 196, 43, 0.30);
@@ -87,6 +93,12 @@ def get_theme_css(theme: str = "dark", is_landing_home: bool = False, is_login_p
         --color-nav-bg:           rgba(248, 250, 248, 0.92);
         --color-sidebar-bg:       linear-gradient(180deg, #08120B 0%, #0D1C12 100%);
         --color-input-bg:         #FFFFFF;
+        --color-table-header-bg:  #F1F5F2;
+        --color-table-header-text:#334155;
+        --color-zebra-tint:       rgba(15, 23, 42, 0.025);
+        --color-row-hover:        rgba(107, 196, 43, 0.07);
+        --color-skeleton-base:    #E8EFE9;
+        --color-skeleton-shine:   rgba(255, 255, 255, 0.65);
         --shadow-card:            0 8px 28px rgba(15, 23, 42, 0.06);
         --shadow-card-hover:      0 12px 28px rgba(15, 23, 42, 0.09);
         --shadow-btn-primary:     0 4px 14px rgba(107, 196, 43, 0.25);
@@ -266,7 +278,17 @@ def get_theme_css(theme: str = "dark", is_landing_home: bool = False, is_login_p
         --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         --radius-md: 12px;
         --radius-lg: 16px;
+        --radius-xl: 12px;
         --container-max: 1100px;
+
+        /* Motion Tokens */
+        --dur-fast:   150ms;
+        --dur-normal: 250ms;
+        --dur-slow:   300ms;
+        --dur-chart:  400ms;
+        --ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+        --ease-exit:  cubic-bezier(0.4, 0, 1, 1);
+
         {token_overrides}
     }}
 
@@ -1371,6 +1393,265 @@ def get_theme_css(theme: str = "dark", is_landing_home: bool = False, is_login_p
             grid-template-columns: 1fr;
         }}
     }}
+
+    /* ─── Shared DataTable Component ─── */
+    .dt-container {{
+        width: 100%;
+        overflow-x: auto;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-xl);
+        background: var(--color-surface);
+        box-shadow: var(--shadow-card);
+        max-height: 460px;
+        transition: border-color var(--dur-normal) var(--ease-enter),
+                    background-color var(--dur-normal) var(--ease-enter);
+    }}
+
+    .dt-table {{
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+        min-width: 680px;
+    }}
+
+    @media (min-width: 1024px) {{
+        .dt-table {{
+            font-size: 16px;
+        }}
+    }}
+
+    .dt-table thead th {{
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--color-table-header-bg);
+        color: var(--color-table-header-text);
+        font-size: 13px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--color-border);
+        white-space: nowrap;
+        text-align: left;
+    }}
+
+    .dt-table thead th.align-right,
+    .dt-table tbody td.align-right {{
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }}
+
+    .dt-table thead th.align-center,
+    .dt-table tbody td.align-center {{
+        text-align: center;
+    }}
+
+    .dt-sort-btn {{
+        color: var(--color-table-header-text) !important;
+        text-decoration: none !important;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 6px;
+        padding: 2px 4px;
+        margin: -2px -4px;
+        transition: color var(--dur-fast) var(--ease-enter);
+    }}
+
+    .dt-sort-btn:hover {{
+        color: var(--color-primary) !important;
+    }}
+
+    .dt-sort-arrow {{
+        color: var(--color-primary);
+        font-weight: 700;
+    }}
+
+    .dt-table tbody tr {{
+        min-height: 52px;
+        transition: background-color var(--dur-fast) var(--ease-enter);
+    }}
+
+    .dt-table tbody td {{
+        padding: 12px 16px;
+        height: 52px;
+        box-sizing: border-box;
+        color: var(--color-text-primary);
+        border-bottom: 1px solid var(--color-border);
+        white-space: nowrap;
+    }}
+
+    .dt-table tbody tr:nth-child(even) {{
+        background: var(--color-zebra-tint);
+    }}
+
+    .dt-table tbody tr:hover {{
+        background: var(--color-row-hover);
+    }}
+
+    .dt-table tbody tr:last-child td {{
+        border-bottom: none;
+    }}
+
+    /* ─── Shared Tabs Component ─── */
+    .shared-tabs-track {{
+        position: relative;
+        width: 100%;
+        height: 2px;
+        background: var(--color-border);
+        border-radius: 2px;
+        margin: 4px 0 20px 0;
+        overflow: hidden;
+    }}
+
+    .shared-tabs-indicator {{
+        height: 2px;
+        background: var(--color-primary);
+        border-radius: 2px;
+        transition: transform var(--dur-normal) var(--ease-enter);
+    }}
+
+    button[data-testid^="baseButton"] {{
+        min-height: 44px !important;
+    }}
+
+    /* ─── Shared Skeleton Loader (60fps transform shimmer + reserved height) ─── */
+    .skeleton-table {{
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 16px;
+        border-radius: var(--radius-xl);
+        border: 1px solid var(--color-border);
+        background: var(--color-surface);
+        min-height: 280px;
+    }}
+
+    .skeleton-row {{
+        height: 44px;
+        border-radius: 8px;
+        background: var(--color-skeleton-base);
+        position: relative;
+        overflow: hidden;
+    }}
+
+    .skeleton-grid {{
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        min-height: 118px;
+    }}
+
+    .skeleton-card {{
+        height: 118px;
+        border-radius: var(--radius-lg);
+        background: var(--color-skeleton-base);
+        position: relative;
+        overflow: hidden;
+    }}
+
+    .skeleton-row::after,
+    .skeleton-card::after {{
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(90deg, transparent, var(--color-skeleton-shine), transparent);
+        transform: translateX(-100%);
+        animation: shimmerSlide 1.2s infinite var(--ease-enter);
+    }}
+
+    /* ─── 60fps Motion System (transform + opacity only) ─── */
+    @keyframes fadeSlideUp {{
+        from {{ opacity: 0; transform: translateY(8px); }}
+        to   {{ opacity: 1; transform: translateY(0); }}
+    }}
+
+    @keyframes fadeInOnly {{
+        from {{ opacity: 0; }}
+        to   {{ opacity: 1; }}
+    }}
+
+    @keyframes barGrow {{
+        from {{ opacity: 0; transform: scaleY(0.15); }}
+        to   {{ opacity: 0.85; transform: scaleY(1); }}
+    }}
+
+    @keyframes shimmerSlide {{
+        from {{ transform: translateX(-100%); }}
+        to   {{ transform: translateX(100%); }}
+    }}
+
+    /* Smooth theme color transitions (250ms, no flash) */
+    .stApp, .kpi-card, .saas-card, .feature-card, .site-header, .dt-container {{
+        transition: background-color var(--dur-normal) var(--ease-enter),
+                    color var(--dur-normal) var(--ease-enter),
+                    border-color var(--dur-normal) var(--ease-enter),
+                    transform var(--dur-fast) var(--ease-enter),
+                    box-shadow var(--dur-fast) var(--ease-enter);
+    }}
+
+    /* Page transition: fade + 8px slide-up */
+    .page-enter {{
+        animation: fadeSlideUp var(--dur-slow) var(--ease-enter) both;
+    }}
+
+    /* First load: 40ms stagger on cards and KPI tiles */
+    .stagger-item {{
+        animation: fadeSlideUp var(--dur-slow) var(--ease-enter) both;
+        animation-delay: calc(var(--stagger-i, 0) * 40ms);
+    }}
+
+    /* Table rows: subtle stagger fade-in */
+    .dt-row {{
+        animation: fadeInOnly var(--dur-normal) var(--ease-enter) both;
+        animation-delay: calc(var(--stagger-i, 0) * 20ms);
+    }}
+
+    /* Chart bars animate in over 400ms from bottom */
+    .mini-bar {{
+        transform-origin: bottom;
+        animation: barGrow var(--dur-chart) var(--ease-enter) both;
+        animation-delay: calc(var(--stagger-i, 0) * 30ms);
+    }}
+
+    /* Hover lift (2px) & button press scale (0.98) */
+    .kpi-card:hover,
+    .feature-card:hover,
+    .saas-card:hover {{
+        transform: translateY(-2px);
+    }}
+
+    button:active,
+    .btn-primary-nav:active,
+    .btn-primary-hero:active,
+    .btn-secondary-hero:active,
+    .btn-theme-toggle:active {{
+        transform: scale(0.98) !important;
+    }}
+
+    /* Reduced Motion & Testing Override */
+    @media (prefers-reduced-motion: reduce) {{
+        .page-enter, .stagger-item, .dt-row {{
+            animation: fadeInOnly var(--dur-fast) ease both !important;
+            animation-delay: 0ms !important;
+        }}
+        .mini-bar {{
+            animation: none !important;
+        }}
+        .kpi-card:hover, .feature-card:hover, .saas-card:hover,
+        button:active, .btn-primary-nav:active, .btn-primary-hero:active {{
+            transform: none !important;
+        }}
+        .shared-tabs-indicator {{
+            transition: none !important;
+        }}
+        .skeleton-row::after, .skeleton-card::after {{
+            animation: none !important;
+        }}
+    }}
+
+    {"/* DISABLE_MOTION=True override */ .page-enter, .stagger-item, .dt-row, .mini-bar, .skeleton-row::after, .skeleton-card::after { animation: none !important; } .kpi-card:hover, .feature-card:hover, .saas-card:hover, button:active { transform: none !important; }" if disable_motion else ""}
 </style>
 """
 

@@ -126,6 +126,17 @@ uv run streamlit run frontend/app.py
 - Web Application opens at: **`http://localhost:8501`**
 - Click **Admin Login**, enter your administrator credentials, and access the Control Center.
 
+### Customizing Landing, Login & Admin Dashboard
+- **Run Command:** `uv run streamlit run frontend/app.py` (with backend running via `uv run python backend/app.py`).
+- **API Endpoints Called:**
+  - Login: `POST /auth/login` (confirmed Flask route in `backend/routes/auth_routes.py`).
+  - Dashboard data (60s cached via `@st.cache_data(ttl=60)`): `GET /customers`, `GET /products`, `GET /milk-entries`, `GET /payments` (confirmed Flask routes). All KPI totals, 7-day sparklines, product distribution, shift schedule, overdue accounts, and recent 10 entries are computed from these endpoints in `frontend/components/dashboard_data.py` rather than separate `/api/dashboard/*` endpoints.
+- **Colors & Design Tokens:** Edit CSS custom properties (`--color-primary`, `--color-bg`, `--color-surface`, `--color-brand-panel-bg`, `--color-text-primary`, `--color-text-muted`, etc.) in `frontend/styles.py` inside `get_theme_css()`. Light and dark mode share one token system across Home, Login, and Dashboard.
+- **Shift Cutoff Hour & Insight Thresholds:** Edit `SHIFT_CUTOFF_HOUR` (`14`), `SURGE_THRESHOLD_PCT` (`10.0`), and `OVERDUE_DAYS_THRESHOLD` (`20`) in `frontend/content.py`.
+- **Copy & Text:** Edit `frontend/content.py` (`HERO_COPY`, `STATS_ITEMS`, `FEATURES_HEADER`, `FEATURES_LIST`, `FOOTER_COPY`, `LOGIN_COPY`, `DASHBOARD_COPY`).
+- **Shared Theme & Navbar:** `Navbar` (`frontend/components/navbar.py`) and `ThemeToggle` (`frontend/components/theme_toggle.py`) are shared across Home (`/`), Admin Login (`?page=admin/login`), and Admin Dashboard, persisting the theme choice in `localStorage` (`my-dairy-theme`) and defaulting to `prefers-color-scheme: dark` on first visit.
+- **Modular Components:** Located in `frontend/components/` (`navbar.py`, `theme_toggle.py`, `hero.py`, `stats_strip.py`, `feature_card.py`, `feature_grid.py`, `footer.py`, `login_page.py`, `login_card.py`, `brand_panel.py`, `login_form.py`, `password_input.py`, `dashboard_data.py`, `dashboard_header.py`, `kpi_cards.py`, `product_donut.py`, `shift_schedule.py`, `smart_insights.py`, `recent_activity.py`).
+
 ---
 
 ## 🌟 Key Application Features
